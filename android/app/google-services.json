@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "403359807611",
+    "firebase_url": "https://locker-rakshak-5495c-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "locker-rakshak-5495c",
+    "storage_bucket": "locker-rakshak-5495c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:403359807611:android:5162a893d7c9706bdf8ade",
+        "android_client_info": {
+          "package_name": "com.example.intruder_bd"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBBDcw0JHq_BDe8YoaNGsQEenDXtWrGCDA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
