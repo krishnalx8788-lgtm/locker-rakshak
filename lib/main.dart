@@ -5,6 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'firebase_options.dart';
+import 'models/user_profile.dart';
+import 'screens/login_screen.dart';
+import 'screens/profile_screen.dart';
+import 'theme/app_theme.dart';
+import 'widgets/locker_logo.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,25 +21,59 @@ void main() async {
   runApp(const LockerRakshakApp());
 }
 
-class LockerRakshakApp extends StatelessWidget {
+class LockerRakshakApp extends StatefulWidget {
   const LockerRakshakApp({super.key});
+
+  @override
+  State<LockerRakshakApp> createState() => _LockerRakshakAppState();
+}
+
+class _LockerRakshakAppState extends State<LockerRakshakApp> {
+  ThemeMode _themeMode = ThemeMode.light;
+  bool _isLoggedIn = false;
+  UserProfile _profile = UserProfile.initial;
+
+  bool get _isDarkMode => _themeMode == ThemeMode.dark;
+
+  void _toggleTheme() {
+    setState(() {
+      _themeMode = _isDarkMode ? ThemeMode.light : ThemeMode.dark;
+    });
+  }
+
+  void _handleLoginSuccess() {
+    setState(() => _isLoggedIn = true);
+  }
+
+  void _handleLogout() {
+    setState(() => _isLoggedIn = false);
+  }
+
+  void _handleSaveProfile(UserProfile updatedProfile) {
+    setState(() => _profile = updatedProfile);
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Locker Rakshak',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF000000),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF0A84FF),
-          secondary: Color(0xFF34C759),
-          surface: Color(0xFF1C1C1E),
-        ),
-        useMaterial3: true,
-      ),
-      home: const LockerHomeScreen(),
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: _themeMode,
+      home: _isLoggedIn
+          ? LockerHomeScreen(
+              isDarkMode: _isDarkMode,
+              onToggleTheme: _toggleTheme,
+              onLogout: _handleLogout,
+              profile: _profile,
+              onSaveProfile: _handleSaveProfile,
+            )
+          : LoginScreen(
+              isDarkMode: _isDarkMode,
+              onToggleTheme: _toggleTheme,
+              onLoginSuccess: _handleLoginSuccess,
+            ),
     );
   }
 }
@@ -54,7 +93,20 @@ class _IntruderLog {
 }
 
 class LockerHomeScreen extends StatefulWidget {
-  const LockerHomeScreen({super.key});
+  final bool isDarkMode;
+  final VoidCallback onToggleTheme;
+  final VoidCallback onLogout;
+  final UserProfile profile;
+  final ValueChanged<UserProfile> onSaveProfile;
+
+  const LockerHomeScreen({
+    super.key,
+    required this.isDarkMode,
+    required this.onToggleTheme,
+    required this.onLogout,
+    required this.profile,
+    required this.onSaveProfile,
+  });
 
   @override
   State<LockerHomeScreen> createState() => _LockerHomeScreenState();
@@ -216,18 +268,119 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
     super.dispose();
   }
 
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+          profile: widget.profile,
+          onSaveProfile: widget.onSaveProfile,
+          isDarkMode: widget.isDarkMode,
+          onToggleTheme: widget.onToggleTheme,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmLogout() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          'Sign Out',
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          'Are you sure you want to log out of Locker Rakshak?',
+          style: GoogleFonts.inter(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldLogout == true) {
+      widget.onLogout();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final mutedColor =
+        isDark ? AppColors.darkMutedText : AppColors.lightMutedText;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      appBar: AppBar(
+        toolbarHeight: 64,
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            const LockerLogo(size: 32),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Locker Rakshak',
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  Text(
+                    'Smart Locker Monitor',
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: mutedColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+            onPressed: widget.onToggleTheme,
+            icon: Icon(
+              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: _openProfile,
+            icon: const Icon(Icons.person_outline_rounded),
+          ),
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: _confirmLogout,
+            icon: const Icon(Icons.logout_rounded),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildHeader(),
-              const SizedBox(height: 24),
               _buildAlertCard(),
               const SizedBox(height: 20),
               _buildAccelCard(),
@@ -243,40 +396,9 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
     );
   }
 
-  Widget _buildHeader() {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1C1C1E),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Text('🔒', style: TextStyle(fontSize: 28)),
-        ),
-        const SizedBox(width: 14),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Locker Rakshak',
-              style: GoogleFonts.inter(
-                fontSize: 26,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-            Text(
-              'Smart Locker Monitor',
-              style: GoogleFonts.inter(fontSize: 13, color: Colors.white38),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
   Widget _buildAlertCard() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final color =
         _isIntruder ? const Color(0xFFFF3B30) : const Color(0xFF34C759);
 
@@ -285,7 +407,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
       child: Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
+          color: color.withOpacity(isDark ? 0.12 : 0.08),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: color.withOpacity(0.4), width: 2),
           boxShadow: [
@@ -318,16 +440,20 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
               _isIntruder ? 'Drawer movement detected!' : 'Locker is secure',
               style: GoogleFonts.inter(
                 fontSize: 14,
-                color: color.withOpacity(0.8),
+                color: color.withOpacity(0.85),
               ),
             ),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.06),
+                color: isDark
+                    ? Colors.white.withOpacity(0.06)
+                    : Colors.white.withOpacity(0.75),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white12),
+                border: Border.all(
+                  color: isDark ? Colors.white12 : AppColors.lightBorder,
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -337,7 +463,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                     size: 16,
                     color: _isIntruder
                         ? const Color(0xFFFF3B30)
-                        : Colors.white70,
+                        : (isDark ? Colors.white70 : AppColors.lightMutedText),
                   ),
                   const SizedBox(width: 8),
                   Flexible(
@@ -346,7 +472,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                       style: GoogleFonts.inter(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -360,11 +486,19 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
   }
 
   Widget _buildAccelCard() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final mutedColor =
+        isDark ? AppColors.darkMutedText : AppColors.lightMutedText;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1E),
+        color: cardColor,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -378,13 +512,13 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                 style: GoogleFonts.inter(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
               const Spacer(),
               Text(
                 'm/s²',
-                style: GoogleFonts.inter(fontSize: 12, color: Colors.white38),
+                style: GoogleFonts.inter(fontSize: 12, color: mutedColor),
               ),
             ],
           ),
@@ -400,6 +534,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
   }
 
   Widget _buildAccelRow(String axis, double value, Color color) {
+    final theme = Theme.of(context);
     final barPercent = (value.abs() / 10.0).clamp(0.0, 1.0);
     final isHigh = value.abs() > 6.88;
 
@@ -433,7 +568,9 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                 Text(
                   '${value.toStringAsFixed(2)} m/s²',
                   style: GoogleFonts.inter(
-                    color: isHigh ? const Color(0xFFFF3B30) : Colors.white,
+                    color: isHigh
+                        ? const Color(0xFFFF3B30)
+                        : theme.colorScheme.onSurface,
                     fontWeight: isHigh ? FontWeight.w700 : FontWeight.w500,
                     fontSize: 15,
                   ),
@@ -463,7 +600,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
           borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
             value: barPercent,
-            backgroundColor: color.withOpacity(0.1),
+            backgroundColor: color.withOpacity(0.14),
             valueColor: AlwaysStoppedAnimation<Color>(
               isHigh ? const Color(0xFFFF3B30) : color,
             ),
@@ -475,20 +612,27 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
   }
 
   Widget _buildControlCard() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final mutedColor =
+        isDark ? AppColors.darkMutedText : AppColors.lightMutedText;
     final color = _isOn ? const Color(0xFF34C759) : Colors.grey;
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1E),
+        color: cardColor,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
+              color: color.withOpacity(0.12),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Icon(
@@ -505,7 +649,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                 Text(
                   'Device Control',
                   style: GoogleFonts.inter(
-                    color: Colors.white,
+                    color: theme.colorScheme.onSurface,
                     fontWeight: FontWeight.w700,
                     fontSize: 16,
                   ),
@@ -514,7 +658,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                   _isOn
                       ? 'Device is ON — monitoring active'
                       : 'Device is OFF — monitoring paused',
-                  style: GoogleFonts.inter(color: Colors.white54, fontSize: 12),
+                  style: GoogleFonts.inter(color: mutedColor, fontSize: 12),
                 ),
               ],
             ),
@@ -526,8 +670,11 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
               width: 64,
               height: 34,
               decoration: BoxDecoration(
-                color:
-                    _isOn ? const Color(0xFF34C759) : const Color(0xFF3A3A3C),
+                color: _isOn
+                    ? const Color(0xFF34C759)
+                    : (isDark
+                        ? const Color(0xFF3A4B66)
+                        : const Color(0xFFCBD5E1)),
                 borderRadius: BorderRadius.circular(17),
               ),
               child: AnimatedAlign(
@@ -552,11 +699,19 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
   }
 
   Widget _buildHistoryCard() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final mutedColor =
+        isDark ? AppColors.darkMutedText : AppColors.lightMutedText;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1E),
+        color: cardColor,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -574,13 +729,13 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                 style: GoogleFonts.inter(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
               const Spacer(),
               Text(
                 '${_logs.length} ${_logs.length == 1 ? 'event' : 'events'}',
-                style: GoogleFonts.inter(fontSize: 12, color: Colors.white38),
+                style: GoogleFonts.inter(fontSize: 12, color: mutedColor),
               ),
             ],
           ),
@@ -590,7 +745,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 'No intruder events recorded yet.',
-                style: GoogleFonts.inter(fontSize: 13, color: Colors.white54),
+                style: GoogleFonts.inter(fontSize: 13, color: mutedColor),
               ),
             )
           else
@@ -598,8 +753,8 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
               height: 220,
               child: ListView.separated(
                 itemCount: _logs.length,
-                separatorBuilder: (_, __) => const Divider(
-                  color: Colors.white10,
+                separatorBuilder: (_, __) => Divider(
+                  color: borderColor,
                   height: 1,
                 ),
                 itemBuilder: (context, index) {
@@ -631,7 +786,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                           child: Text(
                             log.time,
                             style: GoogleFonts.inter(
-                              color: Colors.white,
+                              color: theme.colorScheme.onSurface,
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),
@@ -641,7 +796,7 @@ class _LockerHomeScreenState extends State<LockerHomeScreen>
                           Text(
                             'Latest',
                             style: GoogleFonts.inter(
-                              color: Colors.white38,
+                              color: mutedColor,
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
